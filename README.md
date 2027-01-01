@@ -66,3 +66,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Initial release candidate. External adop
 ## License
 
 [MIT](LICENSE).
+
+## Public-data case study: USGS earthquake catalog
+
+See [the USGS example](examples/usgs_case_study.md) and run:
+
+```sh
+python examples/usgs_versions.py
+```
+
+This optional example fetches a small public catalog slice. It compares real event and last-update timestamps against a simulated decision one hour after the event. It illustrates the risk of retrospectively using the latest dataset version; it does not assert that every updated event changed a model input or that a historical value was unavailable.

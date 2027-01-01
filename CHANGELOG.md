@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- Add reproducible USGS record-version timestamp case study with explicit limitations.
+
 ## 0.2.1
 - Add MIT license and release notes.
 
