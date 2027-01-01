@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 ORDER = ("train", "validation", "test")
 BASE = ("sample_id", "split", "decision_at", "label_available_at")
 
@@ -24,6 +24,7 @@ def audit(path, features, max_examples=10):
     count = Counter()
     samples = {}
     totals = Counter()
+    coverage = {split: {col: Counter() for col in features} for split in ORDER}
     seen = {}
     bounds = {}
     rows = 0
@@ -70,6 +71,11 @@ def audit(path, features, max_examples=10):
             decision = read_time("decision_at")
             label = read_time("label_available_at")
             feature_times = [(c, read_time(c)) for c in features]
+            for column, available in feature_times:
+                state = ("invalid_or_missing" if available is None else
+                         "unknown_decision" if decision is None else
+                         "future" if available > decision else "available")
+                coverage[split][column][state] += 1
             if decision is None:
                 continue
             if label is not None and label < decision:
@@ -103,6 +109,20 @@ def audit(path, features, max_examples=10):
         "records": rows,
         "split_counts": dict(totals),
         "feature_timestamp_columns": list(features),
+        "feature_coverage_by_split": {
+            split: {
+                column: {
+                    "available": counts["available"],
+                    "future": counts["future"],
+                    "missing_or_invalid": counts["invalid_or_missing"],
+                    "unknown_decision": counts["unknown_decision"],
+                    "unassessed_records": totals[split] - sum(counts.values()),
+                    "availability_pct": round(100 * counts["available"] / totals[split], 2)
+                }
+                for column, counts in coverage[split].items()
+            }
+            for split in ORDER if totals[split]
+        },
         "status": "findings" if count else "no_declared_violations",
         "findings": [{"code": c, "count": n, "examples": samples[c]} for c, n in sorted(count.items())],
         "limitations": "Checks declared timestamps and sample IDs, not feature computation or hidden leakage."
@@ -128,7 +148,7 @@ def main():
         else:
             print(content, end="")
     except (OSError, ValueError, UnicodeError, csv.Error) as e:
-        parser.exit(2, f"timefence: {e}\n")
+        parser.exit(2, f"asof-split-audit: {e}\n")
     return 1 if result["findings"] else 0
 
 

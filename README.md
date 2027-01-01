@@ -1,42 +1,64 @@
-# TimeFence Audit (working title)
- 
-A dependency-free Python CLI prototype that audits declared point-in-time data availability and chronological splits before a forecasting experiment. It does not train a model or infer a trading strategy. The included examples are synthetic.
- 
+# AsOf Split Audit
+
+**Check what a forecasting model could actually have known at prediction time.**
+
+An independent, local, dependency-free CSV auditor for chronological train/validation/test datasets. It checks whether features arrived too late, labels became available across a split boundary, or example IDs recur across partitions. It also reports usable feature availability by split.
+
+## Why
+
+A chronologically sorted file can still contain unavailable data. Imagine a forecast at 10:00 that includes a sensor reading not delivered until 10:02. Or a training example whose label needs observations from the first validation period. These mistakes can inflate offline metrics.
+
+This tool checks an **existing dataset and its declared availability metadata** without requiring a feature store, model framework or database. It complements tools such as [scikit-learn's TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) and [Feast point-in-time joins](https://docs.feast.dev/). It is not a replacement for either and does not claim to be the first leakage auditor.
+
 ## Quick start
- 
-Python 3.10+; no third-party packages.
- 
+
+Python 3.10+; no third-party dependencies.
+
 ```sh
-python timefence.py examples/clean.csv --feature sensor_available_at
-python timefence.py examples/leaky.csv --feature sensor_available_at
+python asof_split_audit.py examples/clean.csv --feature sensor_available_at
+python asof_split_audit.py examples/leaky.csv --feature sensor_available_at --output audit.json
 python -m unittest discover -s tests -v
 ```
- 
-CSV columns:
- 
-- `sample_id`: stable identifier for an example.
-- `split`: train, validation (optional), or test.
-- `decision_at`: time at which a prediction would be made.
-- `label_available_at`: earliest time the completed forward label is available to the training pipeline.
-- One or more feature availability columns, each passed with `--feature`. These must describe the real time the corresponding feature could have been known, not merely its event time.
- 
-Use ISO-8601 timestamps with explicit UTC offset or Z. Equality of feature/label availability with a later decision is allowed; simultaneous decision timestamps in different splits are flagged. The current auditor assumes one globally chronological split across all entities and forward-looking labels.
- 
-## Checks
- 
+
+The clean fixture contains no declared violations. The leaky fixture contains five intentional findings: future feature, unknown timestamp, duplicate ID across splits, chronological overlap, and late training label.
+
+## What the input means
+
+| Column | Required meaning |
+|--|--|
+| sample_id | Stable identifier for an example, not the entity ID |
+| split | train, validation (optional), or test |
+| decision_at | Exact time when a prediction could be made |
+| label_available_at | Earliest time the completed forward label is available to training |
+| *_available_at | Actual feature availability, not just event time |
+
+Pass one or more feature timestamp columns with repeatable `--feature`. For derived features use the latest upstream data availability plus processing latency where known; do not silently invent timestamps. Use ISO-8601 timestamps with explicit UTC offset or Z. Equality of feature/label availability with a decision is allowed; simultaneous decision timestamps in different splits are flagged. The tool assumes a globally chronological split across all entities and forward-looking labels.
+
+## Report
+
+- Per-feature availability and missing/invalid, future, and unknown-decision counts per split.
 - Feature availability after decision.
-- Missing/invalid timestamps, malformed record, missing required split.
+- Missing/invalid timestamps and malformed records.
 - Overlap of decision timestamps between chronological partitions.
-- Earlier partition's label availability after a later partition begins.
+- Earlier partition label availability after a later partition begins.
 - Sample ID repeated across partitions.
 - Label declared available before its own decision.
- 
-Reports contain finding counts and bounded record-number examples. Cross-partition timing checks count one finding per violating pair of partitions, not affected records. The CLI returns 0 for no declared violations, 1 for findings, 2 for invalid input or I/O errors; use `--output report.json` for a new file.
- 
-## Scope and limitations
- 
-A clean report is not proof of no leakage. It trusts supplied timestamps and IDs, does not independently reconstruct feature calculations or detect global preprocessing leakage, does not test model quality, and is not suitable for random cross-validation splits. Missing feature availability timestamps are reported rather than silently assumed safe. All processing is local. No telemetry, credentials, or external services are used.
- 
-## Next steps
- 
-Validate on independently constructed synthetic and public datasets; get feedback from actual practitioners; add per-feature coverage and a reproducible CI workflow; choose a public license and repository name before publishing. Initial prototype only: no external adoption or benchmark accuracy is claimed.
+- Missing train or test split.
+
+Reports contain finding counts and bounded record-number examples (header = record 1). Cross-partition timing counts refer to violating partition pairs, not affected rows. CLI exit codes: 0 = no declared violations; 1 = findings; 2 = invalid input or I/O error. `--output` creates a new report and refuses to overwrite existing files. JSON can be consumed by CI.
+
+## Limits
+
+A clean report is **not proof of no leakage**. This audit trusts supplied timestamps and IDs. It cannot reconstruct feature calculations, check source history or detect global preprocessing leakage, inaccurate source metadata or semantic duplicates. It does not test model quality and does not support shuffled/random splits. Missing availability timestamps are findings, not silently safe features. All processing is local; there is no telemetry.
+
+## Reproducible example and tests
+
+All shipped data is synthetic. The benchmark generates an independent synthetic timeline with configurable size, injects known timestamp violations, and checks the auditor's expected counts. It does not measure performance on real-world users' datasets.
+
+```sh
+python examples/benchmark.py --rows 100000
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Initial release candidate. External adoption and real-world accuracy have not been established.
