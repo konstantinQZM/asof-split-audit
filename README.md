@@ -62,3 +62,7 @@ python examples/benchmark.py --rows 100000
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Initial release candidate. External adoption and real-world accuracy have not been established.
+
+## License
+
+[MIT](LICENSE).

@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 ORDER = ("train", "validation", "test")
 BASE = ("sample_id", "split", "decision_at", "label_available_at")
 
